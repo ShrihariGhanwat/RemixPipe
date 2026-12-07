@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.os.IBinder;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.SubMenu;
@@ -42,6 +43,7 @@ import org.schabi.newpipe.player.playqueue.PlayQueueItem;
 import org.schabi.newpipe.player.playqueue.PlayQueueItemBuilder;
 import org.schabi.newpipe.player.playqueue.PlayQueueItemHolder;
 import org.schabi.newpipe.player.playqueue.PlayQueueItemTouchCallback;
+import org.schabi.newpipe.player.usb.UsbDacVolumeControl;
 import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.PermissionHelper;
@@ -108,6 +110,12 @@ public final class PlayQueueActivity extends AppCompatActivity
     }
 
     @Override
+    public boolean onKeyDown(final int keyCode, final KeyEvent event) {
+        return UsbDacVolumeControl.handleVolumeKey(this, keyCode)
+                || super.onKeyDown(keyCode, event);
+    }
+
+    @Override
     public boolean onCreateOptionsMenu(final Menu m) {
         this.menu = m;
         getMenuInflater().inflate(R.menu.menu_play_queue, m);
@@ -150,6 +158,9 @@ public final class PlayQueueActivity extends AppCompatActivity
             return true;
         } else if (itemId == R.id.action_mute) {
             player.toggleMute();
+            return true;
+        } else if (itemId == R.id.action_usb_dac_volume) {
+            UsbDacVolumeControl.showDialog(this);
             return true;
         } else if (itemId == R.id.action_system_audio) {
             startActivity(new Intent(Settings.ACTION_SOUND_SETTINGS));

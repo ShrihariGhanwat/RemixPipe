@@ -42,18 +42,18 @@ public class AudioReactor implements AnalyticsListener {
     //////////////////////////////////////////////////////////////////////////*/
 
     public int getVolume() {
-        final int dacVolume = usbDacManager.hardwareVolumePercent();
+        final int dacVolume = usbDacManager.volumePercent();
         return dacVolume >= 0 ? dacVolume : audioManager.getStreamVolume(STREAM_TYPE);
     }
 
     public void setVolume(final int volume) {
-        if (!usbDacManager.setHardwareVolumePercent(volume)) {
+        if (!usbDacManager.setVolumePercent(volume)) {
             audioManager.setStreamVolume(STREAM_TYPE, volume, 0);
         }
     }
 
     public int getMaxVolume() {
-        return usbDacManager.hardwareVolumePercent() >= 0
+        return usbDacManager.volumePercent() >= 0
                 ? 100 : AudioManagerCompat.getStreamMaxVolume(audioManager, STREAM_TYPE);
     }
 

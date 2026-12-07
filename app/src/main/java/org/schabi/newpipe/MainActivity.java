@@ -81,6 +81,7 @@ import org.schabi.newpipe.player.Player;
 import org.schabi.newpipe.player.event.OnKeyDownListener;
 import org.schabi.newpipe.player.helper.PlayerHolder;
 import org.schabi.newpipe.player.playqueue.PlayQueue;
+import org.schabi.newpipe.player.usb.UsbDacVolumeControl;
 import org.schabi.newpipe.settings.UpdateSettingsFragment;
 import org.schabi.newpipe.settings.migration.MigrationManager;
 import org.schabi.newpipe.util.Constants;
@@ -582,6 +583,9 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public boolean onKeyDown(final int keyCode, final KeyEvent event) {
+        if (UsbDacVolumeControl.handleVolumeKey(this, keyCode)) {
+            return true;
+        }
         final Fragment fragment = getSupportFragmentManager()
                 .findFragmentById(R.id.fragment_player_holder);
         if (fragment instanceof OnKeyDownListener

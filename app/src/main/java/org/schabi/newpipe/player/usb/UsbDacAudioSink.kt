@@ -66,6 +66,7 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
     // Playback state
     private var playing = false
     private var gain = 1f
+    private var appliedGain = 1f
     private var parameters = PlaybackParameters.DEFAULT
     private var handledEndOfStream = false
     private var sonicEndQueued = false
@@ -165,6 +166,7 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
         if (!pump()) {
             return false
         }
+        applyGain()
         if (hasUnwrittenData()) {
             return false
         }
@@ -250,7 +252,19 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
 
     override fun setVolume(volume: Float) {
         gain = volume
-        runStream { it.setSoftwareGain(volume) }
+        applyGain()
+    }
+
+    // The player's volume (mute) times the app's software volume for DACs without hardware volume
+    private fun applyGain() {
+        val effective = gain * manager.softwareGain
+        if (effective == appliedGain) {
+            return
+        }
+        runStream {
+            it.setSoftwareGain(effective)
+            appliedGain = effective
+        }
     }
 
     override fun flush() {
@@ -424,7 +438,9 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
                 break
             } catch (e: DacException) {
                 failure = e
+                Log.w(TAG, "Negotiating $sampleRate Hz / $bits bit failed: ${e.code}", e)
                 if (e.code == DacErrorCode.DEVICE_LOST || e.code == DacErrorCode.INVALID_STATE) {
+                    manager.reportStreamError("${e.code}: ${e.message}")
                     return false
                 }
             }
@@ -434,14 +450,16 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
         }
         try {
             val opened = session.openStream(format)
+            Log.i(TAG, "Opened USB DAC stream: $format")
             // A new stream starts by itself once enough audio is buffered
             if (playing) opened.play() else opened.pause()
-            if (gain != 1f) {
-                opened.setSoftwareGain(gain)
-            }
             stream = opened
+            appliedGain = 1f
+            applyGain()
         } catch (e: DacException) {
             if (e.code == DacErrorCode.DEVICE_LOST || e.code == DacErrorCode.INVALID_STATE) {
+                Log.w(TAG, "Opening the USB DAC stream failed: ${e.code}", e)
+                manager.reportStreamError("${e.code}: ${e.message}")
                 return false
             }
             throw fail("Could not open the USB DAC stream", e)
@@ -464,6 +482,8 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
 
     private fun fail(message: String, cause: Throwable?): AudioSink.InitializationException {
         Log.e(TAG, message, cause)
+        val detail = (cause as? DacException)?.let { "${it.code}: ${it.message}" } ?: cause?.message
+        manager.reportStreamError(if (detail == null) message else "$message ($detail)")
         val format = inputFormat ?: Format.Builder().build()
         return AudioSink.InitializationException(0, sampleRate, inputChannels, 0, format, false, cause as? Exception)
     }
@@ -524,6 +544,7 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
             }
         } catch (e: DacException) {
             Log.w(TAG, "Writing to the USB DAC failed", e)
+            manager.reportStreamError("${e.code}: ${e.message}")
             val lost = e.code == DacErrorCode.DEVICE_LOST || e.code == DacErrorCode.INVALID_STATE
             dropStream()
             if (!lost && ++failures > MAX_FAILURES) {

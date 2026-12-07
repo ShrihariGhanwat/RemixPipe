@@ -283,6 +283,7 @@ public final class Player implements PlaybackListener, Listener {
     private boolean usbDacAcquired = false;
     // The user wanted to play while the DAC was not usable yet (e.g. waiting for permission)
     private boolean resumeWhenUsbDacReady = false;
+    private final MediaSessionCompat usbDacMediaSession;
 
     /*//////////////////////////////////////////////////////////////////////////
     // Constructor
@@ -306,7 +307,12 @@ public final class Player implements PlaybackListener, Listener {
 
         usbDacManager = UsbDacManager.get(context);
         usbDacManager.addListener(usbDacListener);
+        usbDacManager.setStreamErrorListener(message -> Toast.makeText(context,
+                context.getString(R.string.usb_dac_stream_error, message),
+                Toast.LENGTH_LONG).show());
         usbDacManager.acquire();
+        usbDacManager.attachMediaSession(mediaSession);
+        usbDacMediaSession = mediaSession;
         usbDacAcquired = true;
 
         setupBroadcastReceiver();
@@ -727,6 +733,8 @@ public final class Player implements PlaybackListener, Listener {
         if (usbDacAcquired) {
             usbDacAcquired = false;
             usbDacManager.removeListener(usbDacListener);
+            usbDacManager.setStreamErrorListener(null);
+            usbDacManager.detachMediaSession(usbDacMediaSession);
             usbDacManager.release();
         }
     }
@@ -740,7 +748,7 @@ public final class Player implements PlaybackListener, Listener {
             return true;
         }
         resumeWhenUsbDacReady = true;
-        Toast.makeText(context, usbDacManager.unavailableMessageRes(), Toast.LENGTH_LONG).show();
+        Toast.makeText(context, usbDacManager.unavailableMessage(), Toast.LENGTH_LONG).show();
         usbDacManager.requestPermission();
         return false;
     }
@@ -749,14 +757,21 @@ public final class Player implements PlaybackListener, Listener {
         if (state instanceof UsbDacManager.State.Ready) {
             if (resumeWhenUsbDacReady) {
                 resumeWhenUsbDacReady = false;
+                Toast.makeText(context, R.string.usb_dac_connected, Toast.LENGTH_SHORT).show();
                 play();
             }
+            return;
+        }
+        if (state instanceof UsbDacManager.State.Failed && resumeWhenUsbDacReady) {
+            // The user is waiting for sound: say why there is none
+            Toast.makeText(context, usbDacManager.unavailableMessage(), Toast.LENGTH_LONG)
+                    .show();
             return;
         }
         if (!exoPlayerIsNull() && simpleExoPlayer.getPlayWhenReady()) {
             // The DAC is gone: pause instead of letting the player run on without sound
             pause();
-            Toast.makeText(context, usbDacManager.unavailableMessageRes(), Toast.LENGTH_LONG)
+            Toast.makeText(context, usbDacManager.unavailableMessage(), Toast.LENGTH_LONG)
                     .show();
         }
     }

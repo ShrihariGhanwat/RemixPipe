@@ -909,4 +909,10 @@
     <string name="usb_dac_permission_needed">Allow USB access to the DAC to play audio</string>
     <string name="usb_dac_opening">Connecting to the USB DAC…</string>
     <string name="usb_dac_error">Could not open the USB DAC</string>
+    <string name="usb_dac_error_detail">Could not open the USB DAC (%1$s)</string>
+    <string name="usb_dac_connected">USB DAC connected</string>
+    <string name="usb_dac_stream_error">USB DAC playback failed: %1$s</string>
+    <string name="usb_dac_volume">USB DAC volume</string>
+    <string name="usb_dac_volume_hardware">DAC hardware volume: %1$d%%</string>
+    <string name="usb_dac_volume_software">Volume (this DAC has no hardware volume): %1$d%%</string>
 </resources>
