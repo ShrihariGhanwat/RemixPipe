@@ -21,9 +21,11 @@ import dev.usbdac.DacErrorCode
 import dev.usbdac.DacException
 import dev.usbdac.DacSession
 import dev.usbdac.DacState
+import dev.usbdac.DacStream
 import dev.usbdac.QuirkPolicy
 import dev.usbdac.StartupVolume
 import dev.usbdac.UsbDac
+import java.util.Locale
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executor
 import java.util.function.Consumer
@@ -197,6 +199,9 @@ class UsbDacManager private constructor(context: Context) {
         }
         return try {
             volume.setFraction(fraction)
+            if (volume.hasMute && volume.state.value.muted == true && fraction > 0.0) {
+                volume.setMute(false)
+            }
             prefs.edit().putFloat(PREF_VOLUME, fraction.toFloat()).apply()
             true
         } catch (e: DacException) {
@@ -329,9 +334,60 @@ class UsbDacManager private constructor(context: Context) {
         val volume = opened.volume ?: return
         try {
             volume.setFraction(prefs.getFloat(PREF_VOLUME, DEFAULT_VOLUME_FRACTION).toDouble())
+            // The DAC keeps the mute it had; Android may have left it muted when it let go
+            if (volume.hasMute) {
+                volume.setMute(false)
+            }
+            Log.i(TAG, "DAC volume after open: ${volume.refresh()}")
         } catch (e: DacException) {
             Log.w(TAG, "Setting the initial DAC volume failed", e)
         }
+    }
+
+    /** The stream the audio sink is currently writing to; set by [UsbDacAudioSink]. */
+    @Volatile
+    var activeStream: DacStream? = null
+
+    /** A multi-line status report for the volume dialog, to tell why there is no sound. */
+    fun diagnostics(): String {
+        val current = session ?: return "DAC: ${mutableState.value}"
+        val out = StringBuilder()
+        out.append("DAC: ").append(current.info.productName)
+            .append(" (").append(current.state.value).append(")\n")
+        val volume = current.volume
+        if (volume == null) {
+            out.append("Volume: software ").append(volumePercent()).append("%\n")
+        } else {
+            val level = volume.state.value
+            out.append("Volume: ").append(String.format(Locale.US, "%.1f", level.db))
+                .append(" dB, muted=").append(level.muted).append('\n')
+        }
+        val stream = activeStream
+        if (stream == null) {
+            out.append("Stream: none (no audio received from the player yet)")
+            return out.toString()
+        }
+        try {
+            val format = stream.format
+            val stats = stream.stats()
+            out.append("Format: ").append(format.sampleRate).append(" Hz, ")
+                .append(format.validBits).append("/").append(format.subslotBytes * 8)
+                .append(" bit, ").append(format.channels).append(" ch\n")
+            out.append("Stream: ").append(stats.state)
+                .append(", buffer ").append(stats.bufferMs).append(" ms\n")
+            out.append("Written: ").append(stats.framesWritten)
+                .append(", played: ").append(stats.playedFrames).append('\n')
+            out.append("Underruns: ").append(stats.underruns)
+                .append(", lost: ").append(stats.lostFrames)
+                .append(", zero pkts: ").append(stats.zeroPackets).append('\n')
+            out.append("Rate: ").append(String.format(Locale.US, "%.1f", stats.effectiveRateHz))
+                .append(" Hz, feedback: ").append(stats.feedbackActive)
+                .append(" (").append(stats.feedbackReports).append(")\n")
+            out.append("Gain: ").append(stats.softwareGain)
+        } catch (e: Exception) {
+            out.append("Stream error: ").append(e.message)
+        }
+        return out.toString()
     }
 
     /** Makes the phone's volume keys and the system volume panel drive the DAC's volume. */

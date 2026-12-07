@@ -6,6 +6,7 @@
 package org.schabi.newpipe.player.usb
 
 import android.app.Activity
+import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
@@ -23,7 +24,9 @@ import org.schabi.newpipe.R
  */
 object UsbDacVolumeControl {
     private const val KEY_STEP_PERCENT = 5
-    private const val AUTO_DISMISS_MS = 3_000L
+    private const val AUTO_DISMISS_MS = 6_000L
+    private const val DIAGNOSTICS_REFRESH_MS = 500L
+    private const val DIAGNOSTICS_TEXT_SP = 11f
 
     private var dialogRef: WeakReference<AlertDialog>? = null
     private var sliderRef: WeakReference<SeekBar>? = null
@@ -83,6 +86,19 @@ object UsbDacVolumeControl {
         }
         val updateLabel = { value: Int -> label.text = activity.getString(labelRes, value) }
         updateLabel(percent)
+        val diagnostics = TextView(activity).apply {
+            typeface = Typeface.MONOSPACE
+            textSize = DIAGNOSTICS_TEXT_SP
+            setPadding(0, padding / 2, 0, 0)
+            // Tapping the report keeps the dialog open so it can be read
+            setOnClickListener { handler.removeCallbacks(dismissRunnable) }
+        }
+        val refreshDiagnostics = object : Runnable {
+            override fun run() {
+                diagnostics.text = manager.diagnostics()
+                handler.postDelayed(this, DIAGNOSTICS_REFRESH_MS)
+            }
+        }
         slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
                 if (fromUser) {
@@ -100,6 +116,7 @@ object UsbDacVolumeControl {
             setPadding(padding, padding / 2, padding, 0)
             addView(label)
             addView(slider)
+            addView(diagnostics)
         }
 
         val dialog = AlertDialog.Builder(activity)
@@ -123,12 +140,14 @@ object UsbDacVolumeControl {
         }
         dialog.setOnDismissListener {
             handler.removeCallbacks(dismissRunnable)
+            handler.removeCallbacks(refreshDiagnostics)
             dialogRef = null
             sliderRef = null
         }
         dialogRef = WeakReference(dialog)
         sliderRef = WeakReference(slider)
         dialog.show()
+        refreshDiagnostics.run()
         scheduleDismiss(autoDismiss)
     }
 

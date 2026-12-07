@@ -454,6 +454,7 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
             // A new stream starts by itself once enough audio is buffered
             if (playing) opened.play() else opened.pause()
             stream = opened
+            manager.activeStream = opened
             appliedGain = 1f
             applyGain()
         } catch (e: DacException) {
@@ -491,6 +492,9 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
     private fun dropStream() {
         val old = stream
         stream = null
+        if (manager.activeStream === old) {
+            manager.activeStream = null
+        }
         boundSession = null
         wireFormat = null
         pending = null
