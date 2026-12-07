@@ -348,6 +348,10 @@ class UsbDacManager private constructor(context: Context) {
     @Volatile
     var activeStream: DacStream? = null
 
+    /** What the audio sink last did, shown in the diagnostics. */
+    @Volatile
+    var sinkStatus: String = "not used yet"
+
     /** A multi-line status report for the volume dialog, to tell why there is no sound. */
     fun diagnostics(): String {
         val current = session ?: return "DAC: ${mutableState.value}"
@@ -362,6 +366,9 @@ class UsbDacManager private constructor(context: Context) {
             out.append("Volume: ").append(String.format(Locale.US, "%.1f", level.db))
                 .append(" dB, muted=").append(level.muted).append('\n')
         }
+        out.append("Rates: ").append(current.capabilities.pcmSampleRates.joinToString())
+            .append(", bits: ").append(current.capabilities.pcmBitDepths.joinToString()).append('\n')
+        out.append("Sink: ").append(sinkStatus).append('\n')
         val stream = activeStream
         if (stream == null) {
             out.append("Stream: none (no audio received from the player yet)")

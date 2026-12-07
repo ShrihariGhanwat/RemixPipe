@@ -52,6 +52,9 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
     private var inputChannels = 2
     private var sampleRate = 0
 
+    // Rate sent to the DAC; differs from sampleRate when resampling
+    private var wireRate = 0
+
     // Output stream
     private var stream: DacStream? = null
     private var boundSession: DacSession? = null
@@ -80,6 +83,7 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
     private var sonicActive = false
     private var sonicSpeed = 1f
     private var sonicPitch = 1f
+    private var sonicOutputRate = 0
     private val segments = ArrayList<Segment>()
     private var queuedFrames = 0L
     private var needsSync = true
@@ -98,22 +102,38 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
             return AudioSink.SINK_FORMAT_UNSUPPORTED
         }
         if (bytesPerSample(format.pcmEncoding) == 0 || format.channelCount !in 1..2) {
+            manager.sinkStatus = "rejected ${format.pcmEncoding} encoding, ${format.channelCount} ch"
             return AudioSink.SINK_FORMAT_UNSUPPORTED
         }
-        val supportedRates = manager.session?.capabilities?.pcmSampleRates
-        if (!supportedRates.isNullOrEmpty() && format.sampleRate !in supportedRates) {
+        // 16-bit audio at a rate the DAC lacks is resampled
+        if (format.pcmEncoding != C.ENCODING_PCM_16BIT && !dacSupportsRate(format.sampleRate)) {
+            manager.sinkStatus = "rejected ${format.sampleRate} Hz"
             return AudioSink.SINK_FORMAT_UNSUPPORTED
         }
         return AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
     }
 
+    private fun dacSupportsRate(rate: Int): Boolean {
+        val supportedRates = manager.session?.capabilities?.pcmSampleRates
+        return supportedRates.isNullOrEmpty() || rate in supportedRates
+    }
+
+    // The input rate if the DAC has it, else the closest rate above it, else the highest one
+    private fun chooseWireRate(session: DacSession): Int {
+        val rates = session.capabilities.pcmSampleRates
+        if (rates.isEmpty() || sampleRate in rates) {
+            return sampleRate
+        }
+        return rates.filter { it >= sampleRate }.minOrNull() ?: rates.maxOrNull() ?: sampleRate
+    }
+
     override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
         val current = stream
-        if (current == null || segments.isEmpty() || sampleRate == 0) {
+        if (current == null || segments.isEmpty() || wireRate == 0) {
             return AudioSink.CURRENT_POSITION_NOT_SET
         }
-        val counterRate = wireFormat?.counterRateHz?.takeIf { it > 0 } ?: sampleRate
-        val played = min(current.playedFrames * sampleRate / counterRate, queuedFrames)
+        val counterRate = wireFormat?.counterRateHz?.takeIf { it > 0 } ?: wireRate
+        val played = min(current.playedFrames * wireRate / counterRate, queuedFrames)
         if (played > 0 && !positionAdvancingReported) {
             positionAdvancingReported = true
             listener?.onPositionAdvancing(System.currentTimeMillis())
@@ -129,13 +149,13 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
         if (inputFormat.channelCount !in 1..2) {
             throw AudioSink.ConfigurationException("USB DAC output supports mono and stereo only", inputFormat)
         }
-        val supportedRates = manager.session?.capabilities?.pcmSampleRates
-        if (!supportedRates.isNullOrEmpty() && inputFormat.sampleRate !in supportedRates) {
+        if (inputFormat.pcmEncoding != C.ENCODING_PCM_16BIT && !dacSupportsRate(inputFormat.sampleRate)) {
             throw AudioSink.ConfigurationException(
                 "The USB DAC does not support ${inputFormat.sampleRate} Hz",
                 inputFormat
             )
         }
+        manager.sinkStatus = "configured ${inputFormat.sampleRate} Hz, ${inputFormat.channelCount} ch"
         pendingFormat = inputFormat
     }
 
@@ -314,7 +334,7 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
 
     private fun mediaUsAt(frame: Long): Long {
         val segment = segments.lastOrNull { it.startFrame <= frame } ?: segments.first()
-        val seconds = (frame - segment.startFrame).toDouble() / sampleRate
+        val seconds = (frame - segment.startFrame).toDouble() / wireRate
         return segment.startMediaUs + (seconds * 1_000_000 * segment.speed).toLong()
     }
 
@@ -339,18 +359,24 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
     }
 
     private fun updateSonic() {
-        val shouldBeActive = inputBytesPerSample == 2 && (parameters.speed != 1f || parameters.pitch != 1f)
+        val resample = wireRate != sampleRate
+        val shouldBeActive = inputBytesPerSample == 2 &&
+            (resample || parameters.speed != 1f || parameters.pitch != 1f)
         if (shouldBeActive) {
-            if (!sonicActive || sonicSpeed != parameters.speed || sonicPitch != parameters.pitch) {
+            if (!sonicActive || sonicSpeed != parameters.speed || sonicPitch != parameters.pitch ||
+                sonicOutputRate != wireRate
+            ) {
                 try {
                     sonic.setSpeed(parameters.speed)
                     sonic.setPitch(parameters.pitch)
+                    sonic.setOutputSampleRateHz(wireRate)
                     sonic.configure(
                         AudioProcessor.AudioFormat(sampleRate, inputChannels, C.ENCODING_PCM_16BIT)
                     )
                     sonic.flush()
                     sonicSpeed = parameters.speed
                     sonicPitch = parameters.pitch
+                    sonicOutputRate = wireRate
                     sonicActive = true
                 } catch (e: AudioProcessor.UnhandledAudioFormatException) {
                     Log.w(TAG, "Speed/pitch change is not possible for this format", e)
@@ -421,12 +447,15 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
             return stream != null
         }
         if (session == null || sampleRate == 0) {
+            manager.sinkStatus = if (session == null) "waiting for the DAC session" else "waiting for a format"
             return false
         }
         return openStream(session)
     }
 
     private fun openStream(session: DacSession): Boolean {
+        wireRate = chooseWireRate(session)
+        manager.sinkStatus = "opening $sampleRate Hz -> $wireRate Hz"
         val inputBits = inputBytesPerSample * 8
         val depths = session.capabilities.pcmBitDepths.ifEmpty { listOf(inputBits) }
         val candidates = depths.filter { it >= inputBits }.sorted() + depths.filter { it < inputBits }.sortedDescending()
@@ -434,11 +463,12 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
         var failure: DacException? = null
         for (bits in candidates) {
             try {
-                format = session.negotiate(StreamRequest.pcm(sampleRate, 2, bits))
+                format = session.negotiate(StreamRequest.pcm(wireRate, 2, bits))
                 break
             } catch (e: DacException) {
                 failure = e
-                Log.w(TAG, "Negotiating $sampleRate Hz / $bits bit failed: ${e.code}", e)
+                Log.w(TAG, "Negotiating $wireRate Hz / $bits bit failed: ${e.code}", e)
+                manager.sinkStatus = "negotiate $wireRate Hz / $bits bit failed: ${e.code}"
                 if (e.code == DacErrorCode.DEVICE_LOST || e.code == DacErrorCode.INVALID_STATE) {
                     manager.reportStreamError("${e.code}: ${e.message}")
                     return false
@@ -446,7 +476,7 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
             }
         }
         if (format == null) {
-            throw fail("No supported USB DAC format for $sampleRate Hz", failure)
+            throw fail("No supported USB DAC format for $wireRate Hz", failure)
         }
         try {
             val opened = session.openStream(format)
@@ -455,6 +485,7 @@ class UsbDacAudioSink(private val manager: UsbDacManager) : AudioSink {
             if (playing) opened.play() else opened.pause()
             stream = opened
             manager.activeStream = opened
+            manager.sinkStatus = "streaming $sampleRate Hz -> $wireRate Hz"
             appliedGain = 1f
             applyGain()
         } catch (e: DacException) {
