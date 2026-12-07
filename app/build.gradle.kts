@@ -55,6 +55,11 @@ configure<ApplicationExtension> {
         System.getProperty("versionNameSuffix")?.let { versionNameSuffix = it }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // The USB audio driver is only built for arm64-v8a
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
 
     buildTypes {
@@ -221,6 +226,7 @@ dependencies {
 
     // NewPipe libraries
     implementation(projects.shared)
+    implementation(projects.usbaudio)
     implementation(libs.newpipe.nanojson)
     implementation(libs.newpipe.extractor)
     implementation(libs.newpipe.filepicker)

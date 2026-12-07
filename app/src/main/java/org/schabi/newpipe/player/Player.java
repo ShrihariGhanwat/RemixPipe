@@ -58,6 +58,7 @@ import android.media.AudioManager;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.util.Log;
 import android.view.LayoutInflater;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -119,6 +120,7 @@ import org.schabi.newpipe.player.ui.PlayerUi;
 import org.schabi.newpipe.player.ui.PlayerUiList;
 import org.schabi.newpipe.player.ui.PopupPlayerUi;
 import org.schabi.newpipe.player.ui.VideoPlayerUi;
+import org.schabi.newpipe.player.usb.UsbDacManager;
 import org.schabi.newpipe.util.DependentPreferenceHelper;
 import org.schabi.newpipe.util.ExtractorHelper;
 import org.schabi.newpipe.util.ListHelper;
@@ -273,6 +275,13 @@ public final class Player implements PlaybackListener, Listener {
 
     private boolean screenOn = true;
 
+    // All audio goes to the USB DAC; Android's own audio output is not usable
+    @NonNull
+    private final UsbDacManager usbDacManager;
+    @NonNull
+    private final UsbDacManager.Listener usbDacListener = this::onUsbDacStateChanged;
+    private boolean usbDacAcquired = false;
+
     /*//////////////////////////////////////////////////////////////////////////
     // Constructor
     //////////////////////////////////////////////////////////////////////////*/
@@ -293,6 +302,11 @@ public final class Player implements PlaybackListener, Listener {
         prefs = PreferenceManager.getDefaultSharedPreferences(context);
         recordManager = new HistoryRecordManager(context);
 
+        usbDacManager = UsbDacManager.get(context);
+        usbDacManager.addListener(usbDacListener);
+        usbDacManager.acquire();
+        usbDacAcquired = true;
+
         setupBroadcastReceiver();
 
         trackSelector = new DefaultTrackSelector(context, PlayerHelper.getQualitySelector());
@@ -300,10 +314,9 @@ public final class Player implements PlaybackListener, Listener {
                 new DefaultBandwidthMeter.Builder(context).build());
         loadController = new LoadController();
 
-        renderFactory = prefs.getBoolean(
+        renderFactory = new CustomRenderersFactory(context, prefs.getBoolean(
                 context.getString(
-                        R.string.always_use_exoplayer_set_output_surface_workaround_key), false)
-                ? new CustomRenderersFactory(context) : new DefaultRenderersFactory(context);
+                        R.string.always_use_exoplayer_set_output_surface_workaround_key), false));
 
         renderFactory.setEnableDecoderFallback(
                 prefs.getBoolean(
@@ -633,18 +646,19 @@ public final class Player implements PlaybackListener, Listener {
                 .setUsePlatformDiagnostics(false)
                 .build();
         simpleExoPlayer.addListener(this);
-        simpleExoPlayer.setPlayWhenReady(playOnReady);
+        // Never start playing without a USB DAC, there is no other audio output
+        simpleExoPlayer.setPlayWhenReady(playOnReady && checkUsbDacReady());
         simpleExoPlayer.setSeekParameters(PlayerHelper.getSeekParameters(context));
         simpleExoPlayer.setWakeMode(C.WAKE_MODE_NETWORK);
-        simpleExoPlayer.setHandleAudioBecomingNoisy(true);
+        // Android's audio stack is not used, so there is no audio focus or noisy-intent handling
+        simpleExoPlayer.setHandleAudioBecomingNoisy(false);
 
-        // Enable ExoPlayer automatic audio focus management
         simpleExoPlayer.setAudioAttributes(
             new com.google.android.exoplayer2.audio.AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                 .build(),
-            true);
+            false);
 
         audioReactor = new AudioReactor(context, simpleExoPlayer);
 
@@ -653,12 +667,8 @@ public final class Player implements PlaybackListener, Listener {
         // Setup UIs
         UIs.call(PlayerUi::initPlayer);
 
-        // Disable media tunneling if requested by the user from ExoPlayer settings
-        if (!PreferenceManager.getDefaultSharedPreferences(context)
-                .getBoolean(context.getString(R.string.disable_media_tunneling_key), false)) {
-            trackSelector.setParameters(trackSelector.buildUponParameters()
-                    .setTunnelingEnabled(true));
-        }
+        // Media tunneling is never used: tunneled audio bypasses the audio sink, and with it the
+        // USB DAC output
     }
     //endregion
 
@@ -711,6 +721,35 @@ public final class Player implements PlaybackListener, Listener {
         streamItemDisposable.clear();
 
         UIs.destroyAll(Object.class); // destroy every UI: obviously every UI extends Object
+
+        if (usbDacAcquired) {
+            usbDacAcquired = false;
+            usbDacManager.removeListener(usbDacListener);
+            usbDacManager.release();
+        }
+    }
+
+    /**
+     * @return whether a USB DAC is ready; if not, tells the user why and asks for the USB
+     *         permission when it is missing
+     */
+    private boolean checkUsbDacReady() {
+        if (usbDacManager.isReady()) {
+            return true;
+        }
+        Toast.makeText(context, usbDacManager.unavailableMessageRes(), Toast.LENGTH_LONG).show();
+        usbDacManager.requestPermission();
+        return false;
+    }
+
+    private void onUsbDacStateChanged(@NonNull final UsbDacManager.State state) {
+        if (!(state instanceof UsbDacManager.State.Ready) && !exoPlayerIsNull()
+                && simpleExoPlayer.getPlayWhenReady()) {
+            // The DAC is gone: pause instead of letting the player run on without sound
+            pause();
+            Toast.makeText(context, usbDacManager.unavailableMessageRes(), Toast.LENGTH_LONG)
+                    .show();
+        }
     }
 
     public void setRecovery() {
@@ -1063,6 +1102,12 @@ public final class Player implements PlaybackListener, Listener {
         final int playbackState = exoPlayerIsNull()
                 ? com.google.android.exoplayer2.Player.STATE_IDLE
                 : simpleExoPlayer.getPlaybackState();
+        if (playWhenReady && !exoPlayerIsNull() && !usbDacManager.isReady()) {
+            // Covers every way of starting playback (notification, headset buttons, ...)
+            checkUsbDacReady();
+            simpleExoPlayer.pause();
+            return;
+        }
         updatePlaybackState(playWhenReady, playbackState);
     }
 
@@ -1337,16 +1382,13 @@ public final class Player implements PlaybackListener, Listener {
         final boolean wasMuted = isMuted();
         simpleExoPlayer.setVolume(wasMuted ? 1 : 0);
 
-        // Update audio focus
-        // When wasMuted is true, we want to play sound, so ExoPlayer has to handle audio focus in
-        // this case; when wasMuted is false, we don't want to play sound, so no audio focus should
-        // be done
+        // Android's audio focus is not used, see initPlayer()
         simpleExoPlayer.setAudioAttributes(
                 new com.google.android.exoplayer2.audio.AudioAttributes.Builder()
                         .setUsage(C.USAGE_MEDIA)
                         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                         .build(),
-                wasMuted);
+                false);
 
         UIs.call(playerUi -> playerUi.onMuteUnmuteChanged(!wasMuted));
         notifyPlaybackUpdateToListeners();

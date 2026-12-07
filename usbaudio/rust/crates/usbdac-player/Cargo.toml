@@ -1,0 +1,20 @@
+[package]
+name = "usbdac-player"
+version.workspace = true
+license.workspace = true
+edition = "2021"
+rust-version = "1.85"
+description = "Android playback bridge for the usbdac standard player."
+repository = "https://github.com/johnneerdael/android-usbdac"
+readme = "README.md"
+include = ["src/**", "Cargo.toml", "README.md", "android-runtime-lock.json"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22"
+serde_json = "1"
+serde = "1"
+sha2 = "0.10"
+
+[dev-dependencies]
+serde_json = "1"
+serde = "1"

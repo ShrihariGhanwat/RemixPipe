@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- USB Audio Class devices (class 1), so the app can be opened when a DAC is plugged in -->
+<resources>
+    <usb-device class="1" />
+</resources>

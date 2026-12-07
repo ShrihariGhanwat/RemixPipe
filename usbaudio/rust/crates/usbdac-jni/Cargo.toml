@@ -1,0 +1,30 @@
+[package]
+name = "usbdac-jni"
+description = "JNI bindings for usbdac-core (libusbdac.so)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version = "1.85"
+publish = false
+
+[lib]
+name = "usbdac"
+crate-type = ["cdylib"]
+
+[features]
+validator = ["dep:usbdac-validator"]
+
+[dependencies]
+usbdac-validator = { path = "../usbdac-validator", optional = true }
+usbdac-core = { path = "../usbdac-core" }
+usbdac-profiles = { path = "../usbdac-profiles" }
+serde_json = "1.0"
+jni = "0.22"
+log = "0.4"
+parking_lot = "0.12"
+once_cell = "1.19"
+
+[target.'cfg(target_os = "android")'.dependencies]
+android_logger = "0.15"
+# dlopen/dlsym for AAudio, and the monotonic clock for its timestamps (already in the tree through usbdac-core).
+libc = "0.2"

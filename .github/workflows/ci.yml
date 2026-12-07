@@ -54,6 +54,27 @@ jobs:
           distribution: "temurin"
           cache: 'gradle'
 
+      # The :usbaudio module builds libusbdac.so (Rust) for arm64-v8a with cargo-ndk
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: usbaudio/rust
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      - name: Install Android NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"
+
       - name: Build debug APK and run jvm tests
         run: ./gradlew assembleContinuous lintContinuous testDebugUnitTest --stacktrace -DskipFormatKtlint
 
@@ -64,6 +85,9 @@ jobs:
           path: app/build/outputs/apk/continuous/*.apk
 
   test-android:
+    # Disabled: the app is arm64-v8a only (USB DAC output on a physical phone) and needs API 26+,
+    # while GitHub runners can only run x86 emulators.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:

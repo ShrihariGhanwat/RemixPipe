@@ -12,6 +12,8 @@ import androidx.media.AudioManagerCompat;
 import com.google.android.exoplayer2.ExoPlayer;
 import com.google.android.exoplayer2.analytics.AnalyticsListener;
 
+import org.schabi.newpipe.player.usb.UsbDacManager;
+
 public class AudioReactor implements AnalyticsListener {
 
     private static final int STREAM_TYPE = AudioManager.STREAM_MUSIC;
@@ -19,12 +21,14 @@ public class AudioReactor implements AnalyticsListener {
     private final ExoPlayer player;
     private final Context context;
     private final AudioManager audioManager;
+    private final UsbDacManager usbDacManager;
 
     public AudioReactor(@NonNull final Context context,
                         @NonNull final ExoPlayer player) {
         this.player = player;
         this.context = context;
         this.audioManager = ContextCompat.getSystemService(context, AudioManager.class);
+        this.usbDacManager = UsbDacManager.get(context);
         player.addAnalyticsListener(this);
     }
 
@@ -34,19 +38,23 @@ public class AudioReactor implements AnalyticsListener {
     }
 
     /*//////////////////////////////////////////////////////////////////////////
-    // Audio Manager
+    // Volume: the USB DAC's hardware volume (percent) when available, else the system volume
     //////////////////////////////////////////////////////////////////////////*/
 
     public int getVolume() {
-        return audioManager.getStreamVolume(STREAM_TYPE);
+        final int dacVolume = usbDacManager.hardwareVolumePercent();
+        return dacVolume >= 0 ? dacVolume : audioManager.getStreamVolume(STREAM_TYPE);
     }
 
     public void setVolume(final int volume) {
-        audioManager.setStreamVolume(STREAM_TYPE, volume, 0);
+        if (!usbDacManager.setHardwareVolumePercent(volume)) {
+            audioManager.setStreamVolume(STREAM_TYPE, volume, 0);
+        }
     }
 
     public int getMaxVolume() {
-        return AudioManagerCompat.getStreamMaxVolume(audioManager, STREAM_TYPE);
+        return usbDacManager.hardwareVolumePercent() >= 0
+                ? 100 : AudioManagerCompat.getStreamMaxVolume(audioManager, STREAM_TYPE);
     }
 
     /*//////////////////////////////////////////////////////////////////////////

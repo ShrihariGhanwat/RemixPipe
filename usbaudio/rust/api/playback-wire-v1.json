@@ -1,0 +1,241 @@
+{
+  "schema": {
+    "major": 1,
+    "minor": 5
+  },
+  "encoding": "big-endian; command: u8 kind, i64 commandId, kind-specific payload; event: u8 kind, i64 sequence, kind-specific payload. CREATE payload: u8 output (0 Android PCM, 1 recording PCM32); SET_URI payload: u32 UTF-8 byte length and bytes; SEEK_MS payload: i64 milliseconds. BUILT payload: i64 createCommandId; STATE payload: i64 Media3 state, i64 position milliseconds, i64 playing (0 or 1); ERROR payload: i64 Media3 error code or -1 for bridge failure. Terminal receipt: i64 sequence, i32 outcome. Wire 1.1 CREATE_SELECTED payload: u8 flags (bit0 conversion, bit1 widening, bit2 require hardware volume). SELECTED payload: bounded big-endian fields: u8 provenance, u16-length decision kind, two rate/u8 channel/bits/slot/u32 counter rate/u16-length encoding tuples (counter rate 0 means absent), u16-length UTF-8 conversion/reason/guarantee/route (65535 denotes null), u8-counted UTF-8 rejection/source/producer/wire arrays, u8-counted lane permutation and u8 retirement; no native authority. OUTPUT_ERROR payload: i64 code (1 permission, 2 device lost, 3 selected open unsupported, 4 no eligible attachment, 5 prepared audio offered but none selected and no committed output, 6 direct USB policy or route blocked). Only selected 1.1 players emit these events. Wire 1.2 CREATE_STANDARD uses u8 flags: bit0 selected USB, bit1 conversion, bit2 widening, bit3 require hardware volume; all zero means Android PCM. SET_TYPED_SOURCE uses u8 source kind (file=0, content=1, HTTP(S)=2, RTSP/RTSP-over-TCP=3), u8 media hint (auto=0, HLS=1, DASH=2, SmoothStreaming=3, RTSP=4), then u32 UTF-8 byte length and exact URI. Only standard 1.2 handles accept these commands; old wire 1.0/1.1 forms are unchanged. Wire 1.3 CREATE_DSD_STANDARD uses one u8 with bits 0-2 explicit intent (preserve=1, native only=2, DoP only=3, convert PCM=4), bit3 selected USB PCM, and bits4-6 PCM conversion/widening/hardware-volume policy, resolved only by the Android Application host to an exact selected DAC and independent DoP confirmation; no PCM/IEC fallback. Older create commands retain their behavior. Wire 1.3 DSD_EVIDENCE is a bounded UTF-8 JSON object prefixed by u32 byte length, carrying original bit progress and optional independently selected transport and producer/output-counter estimates; active=false clears the current occurrence. It conveys no authority. Wire 1.3 SELECTED_CLEAR has no payload and invalidates the prior selected-PCM snapshot when that output retires or an original-DSD occurrence takes over. Wire 1.3 DSD_CONVERSION uses a bounded length-prefixed JSON snapshot of an occurrence-bound converted PCM span, source-bit timeline interval, fractional remainders, converter settings and separate accepted/discarded or unavailable producer PCM accounting. Exactness remains unavailable; active=false clears it. Wire 1.4 preserves 1.3 commands and adds an instance-scoped late cleanup proof; first terminal outcomes remain immutable. Wire 1.5 CREATE_PLATFORM_DRM adds u8 route flags (bit0 preferred direct USB, bit1 prefer L3, bit2 permit PCM conversion, bit3 permit widening, bit4 require hardware volume, bit5 permit float-to-24) and i64 opaque host binding token (0 means none). Host tokens belong to one runtime playback and contain no DRM secrets. Android DRM needs caller MediaItem configuration; URI alone does not configure a license. Prior wire command shapes are unchanged. PLATFORM_DRM_REPORT is u32 length plus bounded JSON, active=false clears the prior snapshot; active=true includes only occurrence identity and selection revision, allowlisted scheme, MIME, trust, output, accepted direct frame count, nullable exact unplayed direct frame count, sanitized reason, bounded codec name, observed PCM tuple, hand-back, Android route, and volume-continuity categories. No license or session data crosses the wire. PLATFORM_RESTART_FAILURE carries i64 bounded reason code and i64 original Media3 error code (-1 if unavailable); no exception text crosses the wire.",
+  "limits": {
+    "commandBytes": 65536,
+    "uriBytes": 32768,
+    "normalCommands": 64,
+    "normalEvents": 256
+  },
+  "commands": {
+    "CREATE": 1,
+    "SET_URI": 2,
+    "PREPARE": 3,
+    "PLAY": 4,
+    "PAUSE": 5,
+    "STOP": 6,
+    "SEEK_MS": 7,
+    "CREATE_SELECTED": 8,
+    "CREATE_STANDARD": 9,
+    "SET_TYPED_SOURCE": 10,
+    "CREATE_DSD_STANDARD": 11,
+    "CREATE_PLATFORM_DRM": 12,
+    "CREATE_CONFIGURED": 13,
+    "SET_PLAYER_GAIN": 14,
+    "SET_PLAYER_MUTE": 15,
+    "SET_DEVICE_LEVEL": 16,
+    "SET_DEVICE_MUTE": 17,
+    "REVOKE_CUSTOM_IEC": 18
+  },
+  "events": {
+    "BUILT": 1,
+    "STATE": 2,
+    "ERROR": 3,
+    "SELECTED": 4,
+    "OUTPUT_ERROR": 5,
+    "DSD_EVIDENCE": 6,
+    "SELECTED_CLEAR": 7,
+    "DSD_CONVERSION": 8,
+    "PLATFORM_DRM_REPORT": 9,
+    "PLATFORM_RESTART_FAILURE": 10,
+    "CONFIGURED_CAPABILITIES": 11,
+    "DIGITAL_REPORT": 12,
+    "CONTROL_RESULT": 13,
+    "PLATFORM_DRM_VISIT_DETAIL": 14,
+    "CONFIGURED_SIGNAL_SNAPSHOT": 15
+  },
+  "retirement": {
+    "SUCCEEDED": 1,
+    "FAILED": 2,
+    "UNRESOLVED": 3
+  },
+  "status": {
+    "ACK": 0,
+    "DUPLICATE": 1,
+    "STALE": 2,
+    "EMPTY_ABORTED": 3,
+    "INVALID": -1,
+    "UNAVAILABLE": -2,
+    "OVERFLOW": -3,
+    "NOT_BUILT": -4,
+    "BRIDGE_FAILED": -5
+  },
+  "jni": {
+    "callbacksClass": "dev.usbdac.player.runtime.RustPlaybackCallbacks",
+    "onEvent": "(JJ[B)I",
+    "onRetired": "(JJJI[B)I",
+    "onCleanup": "(JJJ[B)I",
+    "runtimeClass": "dev.usbdac.player.runtime.RustPlaybackRuntime",
+    "claimRegistration": "(JII)J",
+    "commitRegistration": "(J)V",
+    "abortRegistration": "(JI)V",
+    "attach": "(Landroid/content/Context;II)J",
+    "releaseRuntime": "(J)I",
+    "reservePlayback": "(JJ)J",
+    "abortPlayback": "(JJI)I",
+    "submit": "(JJ[B)I",
+    "requestClose": "(JJ)I",
+    "terminalReceipt": "(JJ)[B",
+    "cleanupReceipt": "(JJ)[B",
+    "recordingRead": "(JJI)[B",
+    "recordingRetire": "(JJ)I",
+    "reservePlaybackSelected": "(JJ)J",
+    "reservePlaybackStandard": "(JJ)J",
+    "reservePlaybackDsdStandard": "(JJ)J",
+    "disposePlayback": "(JJJJ)I",
+    "reservePlaybackRetirement": "(JJ)J",
+    "reservePlaybackPlatformDrm": "(JJ)J",
+    "registerPlatformDrm": "(JJ)J",
+    "retryPlatformDrmRetirement": "(J)I",
+    "reservePlaybackConfigured": "(JJ)J",
+    "bindConfiguredPlayback": "(JJLdev/usbdac/player/runtime/RustConfiguredPlaybackBinding;)J",
+    "configuredCapabilities": "(J)[B",
+    "registerConfiguredPlayback": "(JJ[B)J",
+    "retryConfiguredBindingRetirement": "(J)I"
+  },
+  "reservedMinor6": {
+    "status": "reserved; runtime support requires complete configured implementation",
+    "createConfigured": "u8 pcmMode, u8 pcmFlags, u8 digitalMode, u8 confirmation, u8 preservation, u8 fallbackMask, u8 iecEnabled, u32 iecCodecMask, u8 iecSelection, u32 iecSelectionCodecMask, u8 dsdIntent, u8 drmRoute, u8 drmBinding, u8 drmPcmFlags, u8 drmMimeCount, repeated u16 length and ASCII MIME, i64 hostBindingToken",
+    "createSize": "38 + sum(2 + MIME byte length), including envelope",
+    "mimeLimit": 32,
+    "mimeBytesLimit": 128,
+    "events": "Configured capabilities and visit detail maximum 4096 JSON bytes, digital report maximum 8192 JSON bytes; control result is fixed-width.",
+    "controlResult": {
+      "bytes": 27,
+      "controls": {
+        "playerGain": 1,
+        "playerMute": 2,
+        "deviceLevel": 3,
+        "deviceMute": 4
+      },
+      "results": {
+        "applied": 0,
+        "unsupported": 1,
+        "unavailable": 2,
+        "rejected": 3,
+        "stale": 4
+      }
+    },
+    "platformDrmVisitDetail": {
+      "maxBytes": 4096,
+      "resetKeys": [
+        "schemaVersion",
+        "active"
+      ],
+      "activeKeys": [
+        "schemaVersion",
+        "active",
+        "occurrence",
+        "selectionRevision",
+        "visitRevision",
+        "physicalLegRevision",
+        "reasonCode",
+        "unplayedDirectFrames",
+        "positionContinuity"
+      ],
+      "nullable": [
+        "visitRevision",
+        "physicalLegRevision",
+        "reasonCode",
+        "unplayedDirectFrames",
+        "positionContinuity"
+      ],
+      "reasonCodes": [
+        "unknown",
+        "secure_decoder_required",
+        "session_unavailable",
+        "direct_format_unsupported",
+        "direct_open_failed",
+        "direct_write_failed",
+        "usb_detached",
+        "route_unavailable",
+        "direct_gain_unavailable",
+        "direct_gain_discontinuity",
+        "direct_gain_discontinuity_unknown",
+        "direct_gain_discontinuity_mute_unknown",
+        "handback_close_failed",
+        "handoff_mute_unknown"
+      ],
+      "positionContinuity": "null until source-backed categories are available"
+    },
+    "configuredCapabilities": {
+      "maxBytes": 4096,
+      "keys": [
+        "schemaVersion",
+        "configured",
+        "standard",
+        "selectedUsb",
+        "digital",
+        "iec",
+        "dsd",
+        "drm",
+        "controls",
+        "codecs"
+      ],
+      "codecKeys": [
+        "AC3",
+        "EAC3_BASE"
+      ],
+      "codecValues": [
+        "available",
+        "unavailable",
+        "qualification_missing"
+      ]
+    },
+    "pcmModes": {
+      "systemAndroid": 0,
+      "requiredUsb": 1,
+      "selectedDigital": 2,
+      "preferredUsb": 3
+    },
+    "pcmFlags": "USB modes 1/3: bits 0 conversion, 1 widening, 2 hardware volume; mode 2: bit 0 PCM16 conversion; mode 0: zero",
+    "drmRoutes": {
+      "followPcm": 0,
+      "preferredUsbPlatformSecurity": 1,
+      "preferredUsbL3": 2,
+      "explicitAndroid": 3
+    },
+    "drmRestrictions": "FollowPcm and explicit Android require zero flags and zero MIME entries; explicit USB accepts optional sorted unique lowercase audio MIME restrictions.",
+    "configuredSignalSnapshot": {
+      "eventId": 15,
+      "schemaVersion": 1,
+      "maxJsonBytes": 8192,
+      "rootKeys": [
+        "schemaVersion",
+        "active",
+        "revision",
+        "terminal",
+        "binding",
+        "routing",
+        "decoded",
+        "target",
+        "progress",
+        "volume",
+        "codec",
+        "limitations"
+      ],
+      "inactiveKeys": [
+        "schemaVersion",
+        "active",
+        "revision",
+        "terminal"
+      ],
+      "decodedKeys": [
+        "kind",
+        "containerBits",
+        "validBits",
+        "sourceValidBits",
+        "rateHz",
+        "channels",
+        "layout",
+        "layoutEvidence"
+      ],
+      "maxLimitationCodes": 17,
+      "sourcePrecisionDistinct": true,
+      "boundedCoreBytes": 4352
+    }
+  }
+}
