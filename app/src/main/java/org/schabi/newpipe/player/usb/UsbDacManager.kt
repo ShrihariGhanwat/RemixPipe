@@ -8,6 +8,7 @@ package org.schabi.newpipe.player.usb
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.StringRes
 import dev.usbdac.DacConfig
@@ -69,6 +70,7 @@ class UsbDacManager private constructor(context: Context) {
     private var refCount = 0
     private var openJob: Job? = null
     private var sessionWatchJob: Job? = null
+    private var permissionRequestedAt = 0L
 
     @Volatile
     var session: DacSession? = null
@@ -115,12 +117,22 @@ class UsbDacManager private constructor(context: Context) {
     fun requestPermission() {
         val current = mutableState.value
         if (current is State.PermissionRequired) {
-            UsbDac.requestPermission(appContext, current.dac) { granted ->
-                if (granted) {
-                    refresh()
-                }
+            val now = SystemClock.elapsedRealtime()
+            // Don't stack dialogs while one is already shown
+            if (now - permissionRequestedAt < PERMISSION_DIALOG_TIMEOUT_MS) {
+                return
             }
+            permissionRequestedAt = now
+            UsbDacPermissionActivity.start(appContext)
         } else if (current !is State.Opening && current !is State.Ready) {
+            refresh()
+        }
+    }
+
+    /** Called by [UsbDacPermissionActivity] once the user has answered. */
+    fun onPermissionResult(granted: Boolean) {
+        permissionRequestedAt = 0L
+        if (granted) {
             refresh()
         }
     }
@@ -260,6 +272,7 @@ class UsbDacManager private constructor(context: Context) {
 
     companion object {
         private const val TAG = "UsbDacManager"
+        private const val PERMISSION_DIALOG_TIMEOUT_MS = 10_000L
 
         @Volatile
         private var instance: UsbDacManager? = null

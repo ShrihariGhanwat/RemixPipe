@@ -281,6 +281,8 @@ public final class Player implements PlaybackListener, Listener {
     @NonNull
     private final UsbDacManager.Listener usbDacListener = this::onUsbDacStateChanged;
     private boolean usbDacAcquired = false;
+    // The user wanted to play while the DAC was not usable yet (e.g. waiting for permission)
+    private boolean resumeWhenUsbDacReady = false;
 
     /*//////////////////////////////////////////////////////////////////////////
     // Constructor
@@ -737,14 +739,21 @@ public final class Player implements PlaybackListener, Listener {
         if (usbDacManager.isReady()) {
             return true;
         }
+        resumeWhenUsbDacReady = true;
         Toast.makeText(context, usbDacManager.unavailableMessageRes(), Toast.LENGTH_LONG).show();
         usbDacManager.requestPermission();
         return false;
     }
 
     private void onUsbDacStateChanged(@NonNull final UsbDacManager.State state) {
-        if (!(state instanceof UsbDacManager.State.Ready) && !exoPlayerIsNull()
-                && simpleExoPlayer.getPlayWhenReady()) {
+        if (state instanceof UsbDacManager.State.Ready) {
+            if (resumeWhenUsbDacReady) {
+                resumeWhenUsbDacReady = false;
+                play();
+            }
+            return;
+        }
+        if (!exoPlayerIsNull() && simpleExoPlayer.getPlayWhenReady()) {
             // The DAC is gone: pause instead of letting the player run on without sound
             pause();
             Toast.makeText(context, usbDacManager.unavailableMessageRes(), Toast.LENGTH_LONG)
@@ -1823,6 +1832,7 @@ public final class Player implements PlaybackListener, Listener {
         if (DEBUG) {
             Log.d(TAG, "pause() called");
         }
+        resumeWhenUsbDacReady = false;
         if (audioReactor == null || exoPlayerIsNull()) {
             return;
         }
