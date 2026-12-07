@@ -206,8 +206,11 @@ class UsbDacManager private constructor(context: Context) {
     }
 
     // Same shape as the hardware curve: 0 is silent, the rest spans -60 dB..0 dB linearly in dB
-    private fun softwareGainFor(fraction: Double): Float =
-        if (fraction <= 0.0) 0f else 10.0.pow((fraction - 1.0) * SOFTWARE_RANGE_DB / 20.0).toFloat()
+    private fun softwareGainFor(fraction: Double): Float = if (fraction <= 0.0) {
+        0f
+    } else {
+        10.0.pow((fraction - 1.0) * SOFTWARE_RANGE_DB / 20.0).toFloat()
+    }
 
     /** Why no audio can play right now, as a string resource; 0 when the DAC is ready. */
     @StringRes
@@ -264,7 +267,7 @@ class UsbDacManager private constructor(context: Context) {
         quirkPolicy = QuirkPolicy.SOURCE_BACKED,
         // The library default of -40 dB is nearly inaudible; the saved level is applied after open
         startupVolume = StartupVolume.Keep,
-        requireHardwareVolume = hardwareVolume,
+        requireHardwareVolume = hardwareVolume
     )
 
     private suspend fun open(dac: DacDeviceInfo) {
