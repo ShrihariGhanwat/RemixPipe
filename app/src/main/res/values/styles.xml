@@ -40,6 +40,8 @@
         <item name="progress_horizontal_drawable">@drawable/progress_youtube_horizontal_light</item>
         <item name="card_item_background_color">@color/light_card_item_background_color</item>
         <item name="card_item_contrast_color">@color/light_card_item_contrast_color</item>
+        <item name="pill_background_color">@color/light_pill_color</item>
+        <item name="alertDialogTheme">@style/RoundedAlertDialogLight</item>
         <item name="border_color">@color/light_border_color</item>
         <item name="dashed_border">@drawable/dashed_border_light</item>
     </style>
@@ -48,9 +50,10 @@
 
     <!-- Dark Theme -->
     <style name="Base.V21.DarkTheme" parent="Base">
-        <item name="colorPrimary">@color/dark_youtube_primary_color</item>
-        <item name="colorPrimaryDark">@color/dark_youtube_primary_color</item>
+        <item name="colorPrimary">@color/dark_bar_color</item>
+        <item name="colorPrimaryDark">@color/dark_bar_color</item>
         <item name="colorAccent">@color/dark_youtube_accent_color</item>
+        <item name="colorControlActivated">@color/youtube_red</item>
         <item name="android:windowBackground">@color/dark_background_color</item>
         <item name="windowBackground">@color/dark_background_color</item>
 
@@ -64,6 +67,8 @@
         <item name="progress_horizontal_drawable">@drawable/progress_youtube_horizontal_dark</item>
         <item name="card_item_background_color">@color/dark_card_item_background_color</item>
         <item name="card_item_contrast_color">@color/dark_card_item_contrast_color</item>
+        <item name="pill_background_color">@color/dark_pill_color</item>
+        <item name="alertDialogTheme">@style/RoundedAlertDialogDark</item>
         <item name="border_color">@color/dark_border_color</item>
         <item name="dashed_border">@drawable/dashed_border_dark</item>
     </style>
@@ -72,6 +77,9 @@
 
     <!-- Black Theme -->
     <style name="Base.V21.BlackTheme" parent="DarkTheme">
+        <item name="colorPrimary">@color/black_bar_color</item>
+        <item name="colorPrimaryDark">@color/black_bar_color</item>
+        <item name="pill_background_color">@color/black_pill_color</item>
         <item name="android:windowBackground">@color/black_background_color</item>
         <item name="windowBackground">@color/black_background_color</item>
 
@@ -91,7 +99,7 @@
         <item name="colorPrimary">@color/light_youtube_primary_color</item>
         <item name="colorPrimaryDark">@color/light_youtube_primary_color</item>
         <item name="colorAccent">@color/light_youtube_accent_color</item>
-        <item name="android:windowBackground">@color/light_dialog_background_color</item>
+        <item name="android:windowBackground">@drawable/dialog_background_light</item>
         <item name="windowBackground">@color/light_dialog_background_color</item>
     </style>
 
@@ -99,7 +107,7 @@
         <item name="colorPrimary">@color/dark_youtube_primary_color</item>
         <item name="colorPrimaryDark">@color/dark_youtube_primary_color</item>
         <item name="colorAccent">@color/dark_youtube_accent_color</item>
-        <item name="android:windowBackground">@color/dark_dialog_background_color</item>
+        <item name="android:windowBackground">@drawable/dialog_background_dark</item>
         <item name="windowBackground">@color/dark_dialog_background_color</item>
     </style>
 
@@ -107,7 +115,7 @@
         <item name="colorPrimary">@color/light_youtube_primary_color</item>
         <item name="colorPrimaryDark">@color/light_youtube_primary_color</item>
         <item name="colorAccent">@color/light_youtube_accent_color</item>
-        <item name="android:windowBackground">@color/light_dialog_background_color</item>
+        <item name="android:windowBackground">@drawable/dialog_background_light</item>
         <item name="windowBackground">@color/light_dialog_background_color</item>
     </style>
 
@@ -115,7 +123,7 @@
         <item name="colorPrimary">@color/dark_youtube_primary_color</item>
         <item name="colorPrimaryDark">@color/dark_youtube_primary_color</item>
         <item name="colorAccent">@color/dark_youtube_accent_color</item>
-        <item name="android:windowBackground">@color/dark_dialog_background_color</item>
+        <item name="android:windowBackground">@drawable/dialog_background_dark</item>
         <item name="windowBackground">@color/dark_dialog_background_color</item>
     </style>
 

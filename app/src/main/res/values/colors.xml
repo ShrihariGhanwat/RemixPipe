@@ -25,8 +25,8 @@
     <color name="light_border_color">#33000000</color>
 
     <!-- Dark Theme -->
-    <color name="dark_background_color">#222222</color>
-    <color name="dark_dialog_background_color">#424242</color>
+    <color name="dark_background_color">#0F0F0F</color>
+    <color name="dark_dialog_background_color">#212121</color>
     <color name="dark_settings_accent_color">#ff5252</color>
     <color name="dark_separator_color">#0affffff</color>
     <color name="dark_ripple_color">#48ffffff</color>
@@ -48,6 +48,14 @@
     <color name="black_card_item_background_color">#0F0F0F</color>
     <color name="black_card_item_contrast_color">#202020</color>
     <color name="black_border_color">#25FFFFFF</color>
+
+    <!-- Modern YouTube look -->
+    <color name="youtube_red">#FF0033</color>
+    <color name="dark_bar_color">#0F0F0F</color>
+    <color name="black_bar_color">#000000</color>
+    <color name="light_pill_color">#F2F2F2</color>
+    <color name="dark_pill_color">#272727</color>
+    <color name="black_pill_color">#1F1F1F</color>
 
     <!-- Miscellaneous -->
     <color name="queue_background_color">@color/dark_queue_background_color</color>

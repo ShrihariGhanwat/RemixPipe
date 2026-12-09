@@ -25,6 +25,7 @@ import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBar;
+import androidx.core.graphics.ColorUtils;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.fragment.app.FragmentStatePagerAdapterMenuWorkaround;
@@ -90,7 +91,7 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
         youtubeRestrictedModeEnabledKey = getString(R.string.youtube_restricted_mode_enabled);
         youtubeRestrictedModeEnabled = prefs.getBoolean(youtubeRestrictedModeEnabledKey, false);
         mainTabsPositionKey = getString(R.string.main_tabs_position_key);
-        mainTabsPositionBottom = prefs.getBoolean(mainTabsPositionKey, false);
+        mainTabsPositionBottom = prefs.getBoolean(mainTabsPositionKey, true);
     }
 
     @Override
@@ -124,7 +125,7 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
             setupTabs();
         }
 
-        final boolean newMainTabsPosition = prefs.getBoolean(mainTabsPositionKey, false);
+        final boolean newMainTabsPosition = prefs.getBoolean(mainTabsPositionKey, true);
         if (mainTabsPositionBottom != newMainTabsPosition) {
             mainTabsPositionBottom = newMainTabsPosition;
             updateTabLayoutPosition();
@@ -209,6 +210,8 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
             if (tabToSet != null) {
                 final Tab tab = tabsList.get(i);
                 tabToSet.setIcon(tab.getTabIconRes(requireContext()));
+                // Labels under the icons, like YouTube's bottom navigation bar
+                tabToSet.setText(mainTabsPositionBottom ? tab.getTabName(requireContext()) : null);
                 tabToSet.setContentDescription(tab.getTabName(requireContext()));
             }
         }
@@ -252,8 +255,23 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
                 ? ThemeHelper.resolveColorFromAttr(requireContext(), android.R.attr.colorAccent)
                 : Color.WHITE;
         tabLayout.setTabRippleColor(ColorStateList.valueOf(iconColor).withAlpha(32));
-        tabLayout.setTabIconTint(ColorStateList.valueOf(iconColor));
-        tabLayout.setSelectedTabIndicatorColor(iconColor);
+        if (bottom) {
+            // Bottom navigation bar: dimmed unselected items, no indicator, fixed height
+            @ColorInt final int dimmedColor = ColorUtils.setAlphaComponent(iconColor, 150);
+            final ColorStateList itemColors = new ColorStateList(
+                    new int[][]{new int[]{android.R.attr.state_selected}, new int[]{}},
+                    new int[]{iconColor, dimmedColor});
+            tabLayout.setTabIconTint(itemColors);
+            tabLayout.setTabTextColors(itemColors);
+            tabLayout.setSelectedTabIndicatorColor(Color.TRANSPARENT);
+            tabParams.height = getResources().getDimensionPixelSize(R.dimen.bottom_tabs_height);
+        } else {
+            tabLayout.setTabIconTint(ColorStateList.valueOf(iconColor));
+            tabLayout.setSelectedTabIndicatorColor(iconColor);
+            tabParams.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+        }
+        tabLayout.setLayoutParams(tabParams);
+        updateTabsIconAndDescription();
     }
 
     @Override
